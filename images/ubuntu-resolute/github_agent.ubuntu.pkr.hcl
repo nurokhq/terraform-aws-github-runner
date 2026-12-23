@@ -153,7 +153,12 @@ build {
     ]
     inline = concat([
       "sudo cloud-init status --wait",
+      # Automatic upgrades start soon after boot and restart the runner in the middle of a job; packages update with each image build instead.
+      "sudo systemctl mask --now apt-daily.timer apt-daily-upgrade.timer",
       "sudo apt-get -y update",
+      "sudo DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::=--force-confold upgrade",
+      # needrestart would also restart the runner when a job itself installs packages.
+      "echo '$nrconf{override_rc}{qr(^actions\\.runner)} = 0;' | sudo tee /etc/needrestart/conf.d/actions-runner.conf > /dev/null",
       "sudo apt-get -y install ca-certificates curl gnupg lsb-release",
       "sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /usr/share/keyrings/docker-archive-keyring.gpg",
       "echo deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/docker-archive-keyring.gpg] https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null",
@@ -238,6 +243,9 @@ build {
       "cc --version", "c++ --version", "cmake --version", "pkg-config --version",
       "git --version", "jq --version", "unzip -v | head -1", "aws --version",
       "gh --version", "docker --version", "sudo docker run --rm hello-world",
+      "test \"$(systemctl is-enabled apt-daily-upgrade.timer)\" = masked",
+      "perl -c /etc/needrestart/conf.d/actions-runner.conf",
+      "grep -qF 'qr(^actions\\.runner)' /etc/needrestart/conf.d/actions-runner.conf",
       "test -x /opt/actions-runner/run.sh",
       "/opt/actions-runner/bin/Runner.Listener --version",
       "grep -qx 'ImageOS=ubuntu26' /opt/actions-runner/.env",
